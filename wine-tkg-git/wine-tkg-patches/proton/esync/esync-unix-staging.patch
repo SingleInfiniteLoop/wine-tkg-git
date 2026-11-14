@@ -1843,7 +1843,7 @@ index 3c5a58b7b03..30555d516c8 100644
      .map_access          = process_map_access,
      .get_sd              = process_get_sd,
 @@ -689,6 +691,7 @@ struct process *create_process( int fd, struct process *parent, unsigned int fla
-     process->rawinput_kbd    = NULL;
+     process->views_tree.root = NULL;
      memset( &process->image_info, 0, sizeof(process->image_info) );
      list_init( &process->rawinput_entry );
 +    process->esync_fd        = -1;
@@ -5436,7 +5436,7 @@ index 6a1b89b0e54..8ba704344cf 100644
 +        close( fd->esync_fd );
  }
  
- /* check if the desired access is possible without violating */
+ static inline bool is_replace_file_disposition( unsigned int disposition )
 @@ -1784,6 +1789,7 @@ static struct fd *alloc_fd_object(void)
      fd->poll_index = -1;
      fd->completion = NULL;
