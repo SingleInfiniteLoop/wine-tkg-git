@@ -37,9 +37,9 @@ index 7e644a6dd9f..53c5c5e82a4 100644
  
  static inline struct thread_data *get_current_thread_data(void)
  {
-@@ -2710,15 +2709,6 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *sigcontext )
- 
-     TRACE_(seh)("SIGSYS, rax %#lx, rip %#lx.\n", (long)RAX_sig(sigcontext), (long)RIP_sig(sigcontext));
+@@ -2710,14 +2709,6 @@ static void sigsys_handler( int signal, siginfo_t *siginfo, void *sigcontext )
+     ucontext_t *sigcontext = _sigcontext;
+     struct thread_data *data = init_handler( sigcontext );
  
 -#ifdef __linux__
 -    if (!syscall_dispatch_enabled)
@@ -49,10 +49,9 @@ index 7e644a6dd9f..53c5c5e82a4 100644
 -        return;
 -    }
 -#endif
--
-     frame->rip = RIP_sig(sigcontext) + 0xb;
-     frame->rcx = RIP_sig(sigcontext);
-     frame->eflags = EFL_sig(sigcontext);
+     handle_syscall_opcode( _sigcontext, data );
+ }
+ #endif
 @@ -2829,15 +2819,6 @@ void signal_free_thread( TEB *teb )
      if (teb->WowTebOffset && !fs32_sel) ldt_free_entry( thread_data->fs );
  }
@@ -372,19 +371,15 @@ index 480a919afa6c..484fb6384833 100644
  #elif defined __APPLE__
      _thread_set_tsd_base( (uint64_t)amd64_data->pthread_teb );
  
-@@ -2013,6 +2024,195 @@ static inline DWORD is_privileged_instr( CONTEXT *context )
-     return 0;
+@@ -2013,6 +2024,178 @@ static void handle_syscall_opcode( ucontext_t *sigcontext,
+     RIP_sig(sigcontext) = (ULONG64)__wine_syscall_dispatcher_prolog_end_ptr;
  }
  
 +#ifdef HAVE_SECCOMP
 +static void sigsys_handler( int signal, siginfo_t *siginfo, void *sigcontext )
 +{
-+    extern const void *__wine_syscall_dispatcher_prolog_end_ptr;
 +    ucontext_t *ucontext = sigcontext;
 +    struct thread_data *data = init_handler( ucontext );
-+    struct syscall_frame *frame = get_syscall_frame( data );
-+
-+    TRACE_(seh)("SIGSYS, rax %#llx, rip %#llx.\n", RAX_sig(ucontext), RIP_sig(ucontext));
 +
 +    if (RAX_sig(ucontext) == 0xffff)
 +    {
@@ -392,20 +387,7 @@ index 480a919afa6c..484fb6384833 100644
 +        RAX_sig(ucontext) = STATUS_INVALID_PARAMETER;
 +        return;
 +    }
-+
-+    frame->rip = RIP_sig(ucontext) + 0xb;
-+    frame->rcx = RIP_sig(ucontext);
-+    frame->eflags = EFL_sig(ucontext);
-+    frame->restore_flags = 0;
-+    if (instrumentation_callback) frame->restore_flags |= RESTORE_FLAGS_INSTRUMENTATION;
-+    RCX_sig(ucontext) = (ULONG_PTR)frame;
-+    R11_sig(ucontext) = frame->eflags;
-+    if (EFL_sig(ucontext) & 0x100)
-+    {
-+        EFL_sig(ucontext) &= ~0x100;  /* clear single-step flag */
-+        frame->restore_flags |= CONTEXT_CONTROL;
-+    }
-+    RIP_sig(ucontext) = (ULONG64)__wine_syscall_dispatcher_prolog_end_ptr;
++    handle_syscall_opcode( sigcontext, data );
 +}
 +#endif
 +
