@@ -1,8 +1,8 @@
 --- a/dlls/ntdll/Makefile.in	2022-03-17 08:11:00.000000000 +0300
 +++ b/dlls/ntdll/Makefile.in	2022-08-05 19:40:31.466113628 +0300
-@@ -11,7 +11,7 @@
- i386_EXTRADLLFLAGS = -Wl,--image-base,0x7bc00000
- x86_64_EXTRADLLFLAGS = -Wl,--image-base,0x170000000
+@@ -9,7 +9,7 @@
+ 
+ EXTRADLLFLAGS = -nodefaultlibs
  
 -VER_PRODUCTVERSION = 6,1,7601,24059
 +VER_PRODUCTVERSION = 6,1,7601,24545
