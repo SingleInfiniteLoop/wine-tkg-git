@@ -1726,6 +1726,15 @@ index 78635f3fae1..824b930bba0 100644
      while (!list_empty( &server->read_queue ))
      {
          struct console_host_ioctl *call = LIST_ENTRY( list_head( &server->read_queue ), struct console_host_ioctl, entry );
+@@ -724,6 +737,8 @@ static struct object *console_server_lookup_name( struct object *obj
+         server->console->server = server;
+ 
+         if (list_empty( &server->queue )) reset_sync( server->sync );
++        if (do_fsync() && list_empty( &server->queue ))
++            fsync_clear_futex( server->fsync_idx );
+         if (do_esync() && list_empty( &server->queue ))
+             esync_clear( server->esync_fd );
+         return &server->console->obj;
 @@ -774,6 +787,13 @@ static int console_server_get_esync_fd( struct object *obj, enum esync_type *typ
      return server->esync_fd;
  }
@@ -1750,30 +1759,24 @@ index 78635f3fae1..824b930bba0 100644
      if (do_esync())
          server->esync_fd = esync_create_fd( 0, 0 );
  
-@@ -1545,6 +1560,10 @@ DECL_HANDLER(get_next_console_request)
-         /* set result of previous ioctl */
-         ioctl = LIST_ENTRY( list_head( &server->queue ), struct console_host_ioctl, entry );
-         list_remove( &ioctl->entry );
-+
-+        if (do_fsync() && list_empty( &server->queue ))
-+            fsync_clear_futex( server->fsync_idx );
-+
-         if (do_esync() && list_empty( &server->queue ))
-             esync_clear( server->esync_fd );
-     }
-@@ -1645,7 +1664,12 @@ DECL_HANDLER(get_next_console_request)
+@@ -1545,6 +1560,8 @@ static void console_server_ioctl( struct fd *fd,
+                 /* set result of previous ioctl */
+                 ioctl = LIST_ENTRY( list_head( &server->queue ), struct console_host_ioctl, entry );
+                 list_remove( &ioctl->entry );
++                if (do_fsync() && list_empty( &server->queue ))
++                    fsync_clear_futex( server->fsync_idx );
+                 if (do_esync() && list_empty( &server->queue ))
+                     esync_clear( server->esync_fd );
+                 complete_host_ioctl( ioctl, req->status, get_req_data_size() - sizeof(*req), req->data );
+@@ -1645,6 +1662,8 @@ static void console_server_ioctl( struct fd *fd,
  
- done:
-     if (list_empty( &server->queue )) reset_sync( server->sync );
-+
-+    if (do_fsync() && list_empty( &server->queue ))
-+        fsync_clear_futex( server->fsync_idx );
-+
-     if (do_esync() && list_empty( &server->queue ))
-         esync_clear( server->esync_fd );
-+
-     release_object( server );
- }
+             reply_with_next_host_ioctl( server );
+             if (list_empty( &server->queue )) reset_sync( server->sync );
++            if (do_fsync() && list_empty( &server->queue ))
++                fsync_clear_futex( server->fsync_idx );
+             if (do_esync() && list_empty( &server->queue ))
+                 esync_clear( server->esync_fd );
+             return;
 diff --git a/server/device.c b/server/device.c
 index b8ce131c732..c56151c9b18 100644
 --- a/server/device.c
@@ -1786,7 +1789,7 @@ index b8ce131c732..c56151c9b18 100644
  
  /* IRP object */
  
-@@ -97,10 +99,12 @@ struct device_manager
+@@ -97,11 +99,13 @@ struct device_manager
      struct irp_call       *current_call;   /* call currently executed on client side */
      struct wine_rb_tree    kernel_objects; /* map of objects that have client side pointer associated */
      int                    esync_fd;       /* esync file descriptor */
@@ -1794,19 +1797,30 @@ index b8ce131c732..c56151c9b18 100644
  };
  
  static void device_manager_dump( struct object *obj, int verbose );
+ static struct fd *device_manager_get_fd( struct object *obj );
  static int device_manager_get_esync_fd( struct object *obj, enum esync_type *type );
 +static unsigned int device_manager_get_fsync_idx( struct object *obj, enum fsync_type *type );
  static struct object *device_manager_get_sync( struct object *obj );
  static void device_manager_destroy( struct object *obj );
  
-@@ -113,6 +117,7 @@ static const struct object_ops device_manager_ops =
-     .type     = &no_type,
+@@ -114,6 +118,7 @@ static const struct object_ops device_manager_ops =
      .dump     = device_manager_dump,
+     .get_fd   = device_manager_get_fd,
      .get_esync_fd = device_manager_get_esync_fd,
 +    .get_fsync_idx = device_manager_get_fsync_idx,
      .get_sync = device_manager_get_sync,
      .destroy  = device_manager_destroy,
  };
+@@ -422,6 +426,9 @@ static struct object *device_manager_device_open_file
+             return NULL;
+         }
+ 
++        if (do_fsync())
++            manager->fsync_idx = fsync_alloc_shm( 0, 0 );
++
+         if (do_esync())
+             manager->esync_fd = esync_create_fd( 0, 0 );
+     }
 @@ -754,6 +761,9 @@ static void delete_file( struct device_file *file )
      /* terminate all pending requests */
      LIST_FOR_EACH_ENTRY_SAFE( irp, next, &file->requests, struct irp_call, dev_entry )
@@ -1831,16 +1845,6 @@ index b8ce131c732..c56151c9b18 100644
  static void device_manager_destroy( struct object *obj )
  {
      struct device_manager *manager = (struct device_manager *)obj;
-@@ -849,6 +866,9 @@ static struct device_manager *create_device_manager(void)
-             return NULL;
-         }
- 
-+        if (do_fsync())
-+            manager->fsync_idx = fsync_alloc_shm( 0, 0 );
-+
-         if (do_esync())
-             manager->esync_fd = esync_create_fd( 0, 0 );
-     }
 @@ -1017,6 +1037,9 @@ DECL_HANDLER(get_next_device_request)
                  if (irp->file) grab_object( irp );
                  manager->current_call = irp;
