@@ -372,7 +372,7 @@ index 480a919afa6c..484fb6384833 100644
      _thread_set_tsd_base( (uint64_t)amd64_data->pthread_teb );
  
 @@ -2013,6 +2024,178 @@ static void handle_syscall_opcode( ucontext_t *sigcontext,
-     RIP_sig(sigcontext) = (ULONG64)__wine_syscall_dispatcher_prolog_end_ptr;
+     leave_handler( data, sigcontext );
  }
  
 +#ifdef HAVE_SECCOMP
