@@ -208,7 +208,7 @@ index bf3d6c34f14..fc8165f2828 100644
              unsigned int phys_core = 0;
 @@ -938,7 +1032,9 @@ static NTSTATUS create_logical_proc_info(void)
  
-             if (i > 8 * sizeof(ULONG_PTR)) break;
+             if (i >= 8 * sizeof(ULONG_PTR)) break;
  
 -            snprintf(name, sizeof(name), core_info, i, "physical_package_id");
 +            snprintf(name, sizeof(name), core_info, cpu_override.mapping.cpu_count ? cpu_override.mapping.host_cpu_id[i] : i,
