@@ -30,7 +30,7 @@ index 9755548790d..eeee52c39eb 100644
  
      uint64_t duration;
      gchar *tags[WG_PARSER_TAG_COUNT];
-@@ -737,11 +737,29 @@ static gboolean sink_event_cb(GstPad *pad, GstObject *parent, GstEvent *event)
+@@ -737,13 +737,31 @@ static gboolean sink_event_cb(GstPad *pad, GstObject *parent, GstEvent *event)
  
          case GST_EVENT_CAPS:
          {
@@ -55,6 +55,8 @@ index 9755548790d..eeee52c39eb 100644
 +            }
 +
              pthread_mutex_lock(&parser->mutex);
+             if (stream->current_caps)
+                 gst_caps_unref(stream->current_caps);
              stream->current_caps = gst_caps_ref(caps);
 +            stream->fix_nv12 = fix_nv12;
              pthread_mutex_unlock(&parser->mutex);
